@@ -38,6 +38,16 @@ public class UISelection : MonoBehaviour
         }
         radialImage.fillAmount = 0f;
     }
+    private void OnDisable()
+    {
+        gazedAt = false;
+        if (fillCorountine != null)
+        {
+            StopCoroutine(fillCorountine);
+            fillCorountine = null;
+        }
+        if (radialImage != null) radialImage.fillAmount = 0f;
+    }
     private IEnumerator FillRadial()
     {
         float elapsedTime = 0f;

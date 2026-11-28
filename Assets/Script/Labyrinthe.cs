@@ -25,15 +25,23 @@ public class Labyrinthe : MonoBehaviour
     public GameObject winCanvas;
     public Transform clydeCorner;
 
+    [Header("Menu y Teletransporte")]
+    public GameObject menuCanvas;
+    public Transform menuSpawn;
+
+    [Header("Base de Datos")]
+    public BDSQL baseDeDatos;
+    public int puntosDePartida = 1000;
+
     [Header("Variables de configuracion")]
     public float detectionRange = 1f;
     public float exitRange = 1f;
     public float minDistanceFromEntrance = 3f;
     public int aiUpdateIntervalMs = 150;
-    public float sentinelDetectionRange = 8f; // Radio de alerta para FantasmaBlanco2
+    public float sentinelDetectionRange = 8f;
 
     [Header("Separacion entre fantasmas")]
-    public float separationRadius = 1.3f;   // Reducido para evitar rebotes en pasillos con 8 fantasmas
+    public float separationRadius = 1.3f;
     public float separationDistance = 1.8f;
 
     // Agentes de IA
@@ -44,19 +52,19 @@ public class Labyrinthe : MonoBehaviour
     NavMeshTriangulation triangulation;
     Vector3 entrancePos;
 
-    // Variables para el algoritmo
+    // Variables de estado
     float detectionRangeSqr;
     float exitRangeSqr;
     float minDistanceSqr;
     float sentinelRangeSqr;
-    bool gameWon = false;
+    private volatile bool gameWon = false;
+    private volatile bool gameStarted = false;
 
     // --- CONCURRENCIA ---
     private Queue<Action> mainThreadActions = new Queue<Action>();
     private Thread aiThread;
     private volatile bool isRunning = false;
 
-    // Variables compartidas (Hilo Principal -> Hilo Secundario)
     private readonly object stateLock = new object();
     private Vector3 sharedPlayerPos;
     private Vector3 sharedPlayerForward;
@@ -78,24 +86,29 @@ public class Labyrinthe : MonoBehaviour
         minDistanceSqr = minDistanceFromEntrance * minDistanceFromEntrance;
         sentinelRangeSqr = sentinelDetectionRange * sentinelDetectionRange;
 
-        winCanvas.SetActive(false);
+        if (winCanvas != null) winCanvas.SetActive(false);
+        if (menuCanvas != null) menuCanvas.SetActive(true);
+        if (menuSpawn != null) TeleportPlayerTo(menuSpawn.position);
 
         FindAllEnemies();
 
-        // Precalcular puntos de patrulla en el hilo principal (thread-safe)
+        // Mantener a los fantasmas congelados mientras estás en el menú
+        foreach (var agent in agents)
+        {
+            agent.isStopped = true;
+        }
+
         sharedPatrolPoints = new Vector3[6];
         for (int i = 0; i < sharedPatrolPoints.Length; i++)
         {
             sharedPatrolPoints[i] = GetValidRandmPosition();
         }
 
-        // Inicializar estado compartido antes de arrancar el hilo
         sharedAgentPositions = new Vector3[agents.Count];
         sharedClydeCorner = clydeCorner != null ? clydeCorner.position : entrancePos;
         sharedExitPos = exit != null ? exit.position : entrancePos;
         UpdateSharedState();
 
-        // Iniciar el hilo secundario de IA
         isRunning = true;
         aiThread = new Thread(GhostAILoop);
         aiThread.IsBackground = true;
@@ -104,7 +117,7 @@ public class Labyrinthe : MonoBehaviour
 
     void Update()
     {
-        if (gameWon) return;
+        if (!gameStarted || gameWon) return;
 
         Vector3 playerPos = player.transform.position;
         bool playerCaught = false;
@@ -143,6 +156,88 @@ public class Labyrinthe : MonoBehaviour
         }
     }
 
+    // --- CONTROL DE PANTALLAS Y TELETRANSPORTE ---
+
+    public void StartGame()
+    {
+        if (menuCanvas != null) menuCanvas.SetActive(false);
+        if (winCanvas != null) winCanvas.SetActive(false);
+
+        gameWon = false;
+
+        if (baseDeDatos != null)
+        {
+            baseDeDatos.registroBoleano = true; // Permite registrar puntaje en esta nueva partida
+        }
+
+        TeleportPlayerTo(entrancePos);
+        RelocateAllNPC();
+
+        foreach (var agent in agents)
+        {
+            agent.isStopped = false;
+        }
+
+        gameStarted = true;
+    }
+
+    public void ReturnToMenu()
+    {
+        gameStarted = false;
+        gameWon = false;
+
+        if (winCanvas != null) winCanvas.SetActive(false);
+        if (menuCanvas != null) menuCanvas.SetActive(true);
+
+        foreach (var agent in agents)
+        {
+            agent.isStopped = true;
+        }
+
+        if (menuSpawn != null) TeleportPlayerTo(menuSpawn.position);
+    }
+
+    public void GuardarYMostrarLeaderboard()
+    {
+        if (baseDeDatos != null)
+        {
+            baseDeDatos.GuardarNuevaPuntuacion(puntosDePartida);
+        }
+    }
+
+    void TeleportPlayerTo(Vector3 targetPos)
+    {
+        var nav = player.GetComponent<NavMeshAgent>();
+        var cc = player.GetComponent<CharacterController>();
+
+        if (nav != null) nav.enabled = false;
+        if (cc != null) cc.enabled = false;
+
+        player.transform.position = targetPos;
+
+        if (cc != null) cc.enabled = true;
+        if (nav != null) nav.enabled = true;
+    }
+
+    void TeleportPlayerToEntrance()
+    {
+        TeleportPlayerTo(entrancePos);
+    }
+
+    void WinGame()
+    {
+        gameWon = true;
+
+        foreach (var agent in agents)
+        {
+            agent.isStopped = true;
+        }
+
+        if (winCanvas != null) winCanvas.SetActive(true);
+    }
+
+    // --- IA CONCURRENTE ---
+
     private void UpdateSharedState()
     {
         lock (stateLock)
@@ -160,8 +255,6 @@ public class Labyrinthe : MonoBehaviour
         }
     }
 
- 
-   //HILO SECUNDARIO: CEREBRO DE LOS FANTASMAS 
     private void GhostAILoop()
     {
         Vector3[] lastPositions = new Vector3[agents.Count];
@@ -172,7 +265,7 @@ public class Labyrinthe : MonoBehaviour
         {
             Thread.Sleep(aiUpdateIntervalMs);
 
-            if (gameWon) continue;
+            if (!gameStarted || gameWon) continue;
 
             Vector3 pPos;
             Vector3 pFwd;
@@ -195,13 +288,12 @@ public class Labyrinthe : MonoBehaviour
             {
                 int ghostIndex = i;
 
-                // 1. Detector de atasco (menos de 0.15m movidos en un tick)
                 if ((aPos[i] - lastPositions[i]).sqrMagnitude < 0.0225f)
                 {
                     stuckTicks[i]++;
-                    if (stuckTicks[i] >= 5) // ~750 ms quieto
+                    if (stuckTicks[i] >= 5)
                     {
-                        unstuckBoostTicks[i] = 8; // ~1.2 s en modo destrabe
+                        unstuckBoostTicks[i] = 8;
                         stuckTicks[i] = 0;
 
                         if (agentRoles[i] == GhostRole.Sentinel)
@@ -216,7 +308,6 @@ public class Labyrinthe : MonoBehaviour
                 }
                 lastPositions[i] = aPos[i];
 
-                // 2. Calcular destino (si está en modo destrabe, va directo al jugador)
                 Vector3 targetDestination;
                 if (unstuckBoostTicks[i] > 0)
                 {
@@ -243,7 +334,6 @@ public class Labyrinthe : MonoBehaviour
                             }
                             else
                             {
-                                // Fallback seguro: si el objetivo cayó fuera del NavMesh, ir al jugador
                                 agents[ghostIndex].SetDestination(fallbackPlayerPos);
                             }
                         }
@@ -313,7 +403,6 @@ public class Labyrinthe : MonoBehaviour
                 break;
         }
 
-        // Combinar separación suave con la dirección del objetivo en vez de anularla
         Vector3 repulsion = CalculateSeparation(index, agentPositions);
         if (repulsion != Vector3.zero)
         {
@@ -343,7 +432,7 @@ public class Labyrinthe : MonoBehaviour
             {
                 if (sqrDist < 0.0001f)
                 {
-                    float angle = index * 0.785f; // 45 grados por índice (cubre 8 fantasmas sin repetirse)
+                    float angle = index * 0.785f;
                     repulsion += new Vector3((float)Math.Cos(angle), 0f, (float)Math.Sin(angle));
                 }
                 else
@@ -363,27 +452,6 @@ public class Labyrinthe : MonoBehaviour
         {
             aiThread.Join(100);
         }
-    }
-
-    void TeleportPlayerToEntrance()
-    {
-        var cc = player.GetComponent<NavMeshAgent>();
-        if (cc != null) cc.enabled = false;
-        player.transform.position = entrancePos;
-        if (cc != null) cc.enabled = true;
-    }
-
-    void WinGame()
-    {
-        gameWon = true;
-        isRunning = false;
-
-        foreach (var agent in agents)
-        {
-            agent.isStopped = true;
-        }
-
-        winCanvas.SetActive(true);
     }
 
     public void RelocateAllNPC()
