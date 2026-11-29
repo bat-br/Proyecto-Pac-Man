@@ -32,6 +32,7 @@ public class Labyrinthe : MonoBehaviour
     [Header("Base de Datos")]
     public BDSQL baseDeDatos;
     public int puntosDePartida = 1000;
+    public SistemaMonedas sistemaMonedas;
 
     [Header("Variables de configuracion")]
     public float detectionRange = 1f;
@@ -139,8 +140,10 @@ public class Labyrinthe : MonoBehaviour
             return;
         }
 
-        if ((playerPos - exit.position).sqrMagnitude < exitRangeSqr)
+        if ((playerPos - exit.position).sqrMagnitude < exitRangeSqr &&
+            (sistemaMonedas == null || sistemaMonedas.TodasRecogidas))
         {
+            if (sistemaMonedas != null) puntosDePartida = sistemaMonedas.PuntosGanados;
             WinGame();
             return;
         }
@@ -162,6 +165,7 @@ public class Labyrinthe : MonoBehaviour
     {
         if (menuCanvas != null) menuCanvas.SetActive(false);
         if (winCanvas != null) winCanvas.SetActive(false);
+        if (sistemaMonedas != null) sistemaMonedas.ReiniciarMonedas();
 
         gameWon = false;
 

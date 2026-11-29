@@ -1606,6 +1606,10 @@ PrefabInstance:
         type: 3}
       insertIndex: -1
       addedObject: {fileID: 1599642939}
+    - targetCorrespondingSourceObject: {fileID: 1214983511397857745, guid: f25e424a1ae315e4db3558f1c2d835bc,
+        type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1599642941}
   m_SourcePrefab: {fileID: 100100000, guid: f25e424a1ae315e4db3558f1c2d835bc, type: 3}
 --- !u!4 &658113257 stripped
 Transform:
@@ -2418,6 +2422,7 @@ MonoBehaviour:
   menuSpawn: {fileID: 0}
   baseDeDatos: {fileID: 0}
   puntosDePartida: 1000
+  sistemaMonedas: {fileID: 0}
   detectionRange: 1
   exitRange: 3
   minDistanceFromEntrance: 3
@@ -2629,7 +2634,7 @@ CharacterController:
   m_Enabled: 1
   serializedVersion: 3
   m_Height: 1.7
-  m_Radius: 0.6
+  m_Radius: 0.35
   m_SlopeLimit: 45
   m_StepOffset: 0.3
   m_SkinWidth: 0.08
@@ -2641,28 +2646,27 @@ Transform:
     type: 3}
   m_PrefabInstance: {fileID: 538599476}
   m_PrefabAsset: {fileID: 0}
---- !u!195 &1458887832
-NavMeshAgent:
+--- !u!114 &1458887832
+MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1458887828}
   m_Enabled: 1
-  m_AgentTypeID: 0
-  m_Radius: 0.4
-  m_Speed: 3.5
-  m_Acceleration: 8
-  avoidancePriority: 50
-  m_AngularSpeed: 120
-  m_StoppingDistance: 0
-  m_AutoTraverseOffMeshLink: 1
-  m_AutoBraking: 1
-  m_AutoRepath: 1
-  m_Height: 2
-  m_BaseOffset: 1.5
-  m_WalkableMask: 4294967295
-  m_ObstacleAvoidanceType: 4
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5ffa673989d8b804b87d94e93c8fcc23, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  invertirX: 0
+  invertirY: 1
+  zonaMuerta: 0.15
+  recibiendo: 0
+  clic: 0
+  switch2: 0
+  switch3: 0
+  x: 0
+  y: 0
 --- !u!114 &1554736881 stripped
 MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 1266520944492727675, guid: 745cda3b5bb2b4b4e9747ce71c2c05a2,
@@ -2713,6 +2717,28 @@ MonoBehaviour:
   m_MinRegionArea: 2
   m_NavMeshData: {fileID: 23800000, guid: 6c061d796438857438518029d7376f73, type: 2}
   m_BuildHeightMesh: 0
+--- !u!114 &1599642941
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1599642937}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c20778435d66ac9469c1ae75106202d1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  player: {fileID: 1458887831}
+  entrance: {fileID: 161545741}
+  exit: {fileID: 26282104}
+  textoContador: {fileID: 0}
+  prefabMoneda: {fileID: 0}
+  cantidadMonedas: 10
+  puntosPorMoneda: 100
+  radioRecoleccion: 0.9
+  distanciaMinEntreMonedas: 2.5
+  requerirTodasParaSalir: 1
 --- !u!20 &1638587959 stripped
 Camera:
   m_CorrespondingSourceObject: {fileID: 8681541350835889651, guid: c777f0656cf306e4ebfd5ba5c330f0f9,
