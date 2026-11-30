@@ -89,6 +89,7 @@ public class Labyrinthe : MonoBehaviour
 
         if (winCanvas != null) winCanvas.SetActive(false);
         if (menuCanvas != null) menuCanvas.SetActive(true);
+        if (sistemaMonedas != null) sistemaMonedas.MostrarHUD(false);
         if (menuSpawn != null) TeleportPlayerTo(menuSpawn.position);
 
         FindAllEnemies();
@@ -118,6 +119,14 @@ public class Labyrinthe : MonoBehaviour
 
     void Update()
     {
+#if UNITY_EDITOR
+        if (!gameStarted && UnityEngine.InputSystem.Keyboard.current != null &&
+            UnityEngine.InputSystem.Keyboard.current.enterKey.wasPressedThisFrame)
+        {
+            StartGame();
+            return;
+        }
+#endif
         if (!gameStarted || gameWon) return;
 
         Vector3 playerPos = player.transform.position;
@@ -166,7 +175,7 @@ public class Labyrinthe : MonoBehaviour
         if (menuCanvas != null) menuCanvas.SetActive(false);
         if (winCanvas != null) winCanvas.SetActive(false);
         if (sistemaMonedas != null) sistemaMonedas.ReiniciarMonedas();
-
+        if (sistemaMonedas != null) sistemaMonedas.MostrarHUD(true);
         gameWon = false;
 
         if (baseDeDatos != null)
@@ -192,6 +201,7 @@ public class Labyrinthe : MonoBehaviour
 
         if (winCanvas != null) winCanvas.SetActive(false);
         if (menuCanvas != null) menuCanvas.SetActive(true);
+        if (sistemaMonedas != null) sistemaMonedas.MostrarHUD(false);
 
         foreach (var agent in agents)
         {
@@ -238,6 +248,7 @@ public class Labyrinthe : MonoBehaviour
         }
 
         if (winCanvas != null) winCanvas.SetActive(true);
+        if (sistemaMonedas != null) sistemaMonedas.MostrarHUD(false);
     }
 
     // --- IA CONCURRENTE ---

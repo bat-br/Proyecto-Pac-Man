@@ -103,6 +103,7 @@ public class JoystickBluetooth : MonoBehaviour
                 j.trigger != null && j.trigger.isPressed,
                 b2 != null && b2.isPressed,
                 b3 != null && b3.isPressed);
+            Debug.Log($"rawY={j.stick.y.ReadUnprocessedValue():F4} | invert={j.stick.y.invert} | Y={y}");
         }
         else if (mando is Gamepad g && g.added && g.enabled)
         {

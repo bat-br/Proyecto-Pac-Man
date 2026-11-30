@@ -10,6 +10,27 @@ public class SistemaMonedas : MonoBehaviour
     public Transform entrance;
     public Transform exit;
     public TextMeshProUGUI textoContador; // Opcional: texto de UI para mostrar "Monedas: 0/10"
+                                          // Agrega esta variable debajo de public TextMeshProUGUI textoContador;
+    public GameObject hudObjeto; // El Canvas del HUD para prenderlo solo al jugar
+
+    // Agrega este método público:
+    public void MostrarHUD(bool activo)
+    {
+        if (hudObjeto != null) hudObjeto.SetActive(activo);
+    }
+
+    // Reemplaza ActualizarTexto() por este:
+    private void ActualizarTexto()
+    {
+        if (textoContador == null) return;
+
+        string objetivo = (TodasRecogidas && Total > 0)
+            ? "<color=#4CFF7A>¡Listo! Corre a la SALIDA</color>"
+            : "Objetivo: Recoge todas las monedas y evita a los fantasmas";
+
+        textoContador.text = $"{objetivo}\n<color=#FFD853>Monedas: {Recogidas}/{Total}</color>   |   Puntos: {PuntosGanados}";
+    }
+
     public GameObject prefabMoneda;       // Opcional: si lo dejas vacío crea monedas doradas automáticamente
 
     [Header("Configuración")]
@@ -66,19 +87,25 @@ public class SistemaMonedas : MonoBehaviour
         if (entrance == null || exit == null) return;
         if (!NavMesh.SamplePosition(entrance.position, out var inicio, 4f, NavMesh.AllAreas)) return;
 
+        var tri = NavMesh.CalculateTriangulation();
+        if (tri.indices.Length < 3) return;
+
         var path = new NavMeshPath();
         float distMinSqr = distanciaMinEntreMonedas * distanciaMinEntreMonedas;
+        int totalTriangulos = tri.indices.Length / 3;
 
-        for (int intento = 0; intento < 300 && monedas.Count < cantidadMonedas; intento++)
+        for (int intento = 0; intento < 600 && monedas.Count < cantidadMonedas; intento++)
         {
-            Vector3 muestra = new Vector3(
-                Mathf.Lerp(entrance.position.x, exit.position.x, Random.value),
-                inicio.position.y,
-                Mathf.Lerp(entrance.position.z, exit.position.z, Random.value)
-            );
+            int t = Random.Range(0, totalTriangulos) * 3;
+            Vector3 v1 = tri.vertices[tri.indices[t]];
+            Vector3 v2 = tri.vertices[tri.indices[t + 1]];
+            Vector3 v3 = tri.vertices[tri.indices[t + 2]];
+            float r1 = Random.value;
+            float r2 = Random.value;
+            if (r1 + r2 > 1f) { r1 = 1f - r1; r2 = 1f - r2; }
+            Vector3 punto = v1 + r1 * (v2 - v1) + r2 * (v3 - v1);
 
-            if (!NavMesh.SamplePosition(muestra, out var hit, 2f, NavMesh.AllAreas)) continue;
-            if (NavMesh.FindClosestEdge(hit.position, out var borde, NavMesh.AllAreas) && borde.distance < 0.25f) continue;
+            if (!NavMesh.SamplePosition(punto, out var hit, 1.5f, NavMesh.AllAreas)) continue;
 
             Vector3 pos = hit.position + Vector3.up * 0.85f;
             if (Vector3.Distance(pos, entrance.position) < 2f || Vector3.Distance(pos, exit.position) < 2f) continue;
@@ -116,12 +143,6 @@ public class SistemaMonedas : MonoBehaviour
         return disco;
     }
 
-    private void ActualizarTexto()
-    {
-        if (textoContador == null) return;
-        textoContador.text = $"Monedas: {Recogidas}/{Total}  |  {PuntosGanados} pts" +
-                             (TodasRecogidas && Total > 0 ? "\n¡Salida abierta!" : "");
-    }
 
     private void LimpiarMonedas()
     {
