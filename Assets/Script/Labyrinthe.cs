@@ -33,6 +33,8 @@ public class Labyrinthe : MonoBehaviour
     public BDSQL baseDeDatos;
     public int puntosDePartida = 1000;
     public SistemaMonedas sistemaMonedas;
+    public int penalizacionPorCaptura = 100;
+    private int capturasEnPartida = 0;
 
     [Header("Variables de configuracion")]
     public float detectionRange = 1f;
@@ -61,10 +63,10 @@ public class Labyrinthe : MonoBehaviour
     private volatile bool gameWon = false;
     private volatile bool gameStarted = false;
 
-    // --- CONCURRENCIA ---
+    // CONCURRENCIA
     private Queue<Action> mainThreadActions = new Queue<Action>();
-    private Thread aiThread;
-    private volatile bool isRunning = false;
+    private Thread aiThread;    //Hilo secundario
+    private volatile bool isRunning = false;    //Controla el ciclo de vida del hilo secundario
 
     private readonly object stateLock = new object();
     private Vector3 sharedPlayerPos;
@@ -105,12 +107,12 @@ public class Labyrinthe : MonoBehaviour
         {
             sharedPatrolPoints[i] = GetValidRandmPosition();
         }
-
+        //Inicializa los datos compartidos antes de arrancar el hilo secunsario
         sharedAgentPositions = new Vector3[agents.Count];
         sharedClydeCorner = clydeCorner != null ? clydeCorner.position : entrancePos;
         sharedExitPos = exit != null ? exit.position : entrancePos;
         UpdateSharedState();
-
+        //Se abre el hilo secundario
         isRunning = true;
         aiThread = new Thread(GhostAILoop);
         aiThread.IsBackground = true;
@@ -127,11 +129,12 @@ public class Labyrinthe : MonoBehaviour
             return;
         }
 #endif
+        //Si estamos en el menu, pausa todo
         if (!gameStarted || gameWon) return;
 
         Vector3 playerPos = player.transform.position;
         bool playerCaught = false;
-
+        //Verifica si aulgun fantasma activo esta dentro del rango de captura
         foreach (var agent in agents)
         {
             if (!agent.enabled) continue;
@@ -141,24 +144,26 @@ public class Labyrinthe : MonoBehaviour
                 break;
             }
         }
-
+        //Si atraparon al jugador, regresa a la entrada y reubica todos los fantasmas
         if (playerCaught)
         {
+            capturasEnPartida++;
             TeleportPlayerToEntrance();
             RelocateAllNPC();
             return;
         }
-
+        //Condicion de victoria
         if ((playerPos - exit.position).sqrMagnitude < exitRangeSqr &&
             (sistemaMonedas == null || sistemaMonedas.TodasRecogidas))
         {
-            if (sistemaMonedas != null) puntosDePartida = sistemaMonedas.PuntosGanados;
+            int puntosBase = (sistemaMonedas != null) ? sistemaMonedas.PuntosGanados : 1000;
+            puntosDePartida = Mathf.Max(0, puntosBase - (capturasEnPartida * penalizacionPorCaptura));
             WinGame();
             return;
         }
-
+        //Actuliza las posiciones que leera el hilo secundario en su siguiente ciclo
         UpdateSharedState();
-
+        //Ejecuta el hilo principal las órdenes enlocadas por el hilo de IA
         lock (mainThreadActions)
         {
             while (mainThreadActions.Count > 0)
@@ -168,7 +173,7 @@ public class Labyrinthe : MonoBehaviour
         }
     }
 
-    // --- CONTROL DE PANTALLAS Y TELETRANSPORTE ---
+    // CONTROL DE PANTALLAS Y TELETRANSPORTE 
 
     public void StartGame()
     {
@@ -177,6 +182,7 @@ public class Labyrinthe : MonoBehaviour
         if (sistemaMonedas != null) sistemaMonedas.ReiniciarMonedas();
         if (sistemaMonedas != null) sistemaMonedas.MostrarHUD(true);
         gameWon = false;
+        capturasEnPartida = 0;
 
         if (baseDeDatos != null)
         {
@@ -193,7 +199,7 @@ public class Labyrinthe : MonoBehaviour
 
         gameStarted = true;
     }
-
+    //Detiene la partida actual, congela todo
     public void ReturnToMenu()
     {
         gameStarted = false;
@@ -210,7 +216,7 @@ public class Labyrinthe : MonoBehaviour
 
         if (menuSpawn != null) TeleportPlayerTo(menuSpawn.position);
     }
-
+    //Invoca desde la UI de victoria para guardar el puntaje
     public void GuardarYMostrarLeaderboard()
     {
         if (baseDeDatos != null)
@@ -218,7 +224,7 @@ public class Labyrinthe : MonoBehaviour
             baseDeDatos.GuardarNuevaPuntuacion(puntosDePartida);
         }
     }
-
+    //Teletransporta al jugador desactivando los controles
     void TeleportPlayerTo(Vector3 targetPos)
     {
         var nav = player.GetComponent<NavMeshAgent>();
@@ -237,7 +243,7 @@ public class Labyrinthe : MonoBehaviour
     {
         TeleportPlayerTo(entrancePos);
     }
-
+    //Finaliza la partida como victoria, detiene a los fantamas y muestra la pantalla lo resultados
     void WinGame()
     {
         gameWon = true;
@@ -251,7 +257,7 @@ public class Labyrinthe : MonoBehaviour
         if (sistemaMonedas != null) sistemaMonedas.MostrarHUD(false);
     }
 
-    // --- IA CONCURRENTE ---
+    // hilo secundario, coia las posiciones actuales desde los TRransforms de Unity hacia variables seguras para hilos
 
     private void UpdateSharedState()
     {
@@ -269,7 +275,8 @@ public class Labyrinthe : MonoBehaviour
             }
         }
     }
-
+    //Bucle ejecutado en el hilo secundario, Calcula destinos, y detecta atascos
+    //Encola actualizaciones de MeshAgent para que se apliquen en el hilo principal
     private void GhostAILoop()
     {
         Vector3[] lastPositions = new Vector3[agents.Count];
@@ -278,8 +285,9 @@ public class Labyrinthe : MonoBehaviour
 
         while (isRunning)
         {
+            //Espera el intervalo configurado para no saturar la CPU
             Thread.Sleep(aiUpdateIntervalMs);
-
+            //Si la partida esta en menu o termino, el hilo se inactiva
             if (!gameStarted || gameWon) continue;
 
             Vector3 pPos;
@@ -287,7 +295,7 @@ public class Labyrinthe : MonoBehaviour
             Vector3[] aPos;
             Vector3 corner;
             Vector3 exitPos;
-
+            // Toma una instantánea local del estado compartido minimizando el tiempo de bloqueo
             lock (stateLock)
             {
                 if (sharedAgentPositions == null || sharedAgentPositions.Length == 0) continue;
@@ -302,13 +310,13 @@ public class Labyrinthe : MonoBehaviour
             for (int i = 0; i < aPos.Length; i++)
             {
                 int ghostIndex = i;
-
+                // Sistema anti-atasco: si el fantasma se movió menos de 0.15m (0.15^2 = 0.0225) durante 5 ciclos
                 if ((aPos[i] - lastPositions[i]).sqrMagnitude < 0.0225f)
                 {
                     stuckTicks[i]++;
                     if (stuckTicks[i] >= 5)
                     {
-                        unstuckBoostTicks[i] = 8;
+                        unstuckBoostTicks[i] = 8;// Durante 8 ciclos irá directo hacia el jugador
                         stuckTicks[i] = 0;
 
                         if (agentRoles[i] == GhostRole.Sentinel)
@@ -357,7 +365,7 @@ public class Labyrinthe : MonoBehaviour
             }
         }
     }
-
+    //Determina la posicion de un fantasma segun su role
     private Vector3 CalculateGhostTarget(int index, Vector3 playerPos, Vector3 playerFwd, Vector3[] agentPositions, Vector3 corner, Vector3 exitPos)
     {
         Vector3 roleTarget;
@@ -417,7 +425,7 @@ public class Labyrinthe : MonoBehaviour
                 roleTarget = playerPos;
                 break;
         }
-
+        // Combina la dirección hacia el objetivo con la repulsión de otros fantasmas cercanos
         Vector3 repulsion = CalculateSeparation(index, agentPositions);
         if (repulsion != Vector3.zero)
         {
@@ -428,7 +436,7 @@ public class Labyrinthe : MonoBehaviour
 
         return roleTarget;
     }
-
+    //Calculamos el vector para repeler y evitar que los fantasmas se crucen o encimen
     private Vector3 CalculateSeparation(int index, Vector3[] agentPositions)
     {
         Vector3 myPos = agentPositions[index];
@@ -459,7 +467,7 @@ public class Labyrinthe : MonoBehaviour
 
         return repulsion;
     }
-
+    //cirre del hilo secundario al cerra el juego
     void OnDestroy()
     {
         isRunning = false;
@@ -507,7 +515,7 @@ public class Labyrinthe : MonoBehaviour
         while ((pos - entrancePos).sqrMagnitude < minDistanceSqr);
         return pos;
     }
-
+    //Asiganamos prioridades on el tag "Enemy"
     void FindAllEnemies()
     {
         agents.Clear();
@@ -533,7 +541,7 @@ public class Labyrinthe : MonoBehaviour
 
         agentRoles = rolesList.ToArray();
     }
-
+    //Mapea el nombre del objeto fantasma en la jerarquía a su rol correspondiente
     private GhostRole AssignRoleByName(string ghostName, int fallbackIndex)
     {
         switch (ghostName)

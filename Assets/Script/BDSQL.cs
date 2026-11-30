@@ -36,7 +36,7 @@ public class BDSQL : MonoBehaviour
 
     private void CrearTablas()
     {
-        //Tabla ESCUELA: Cada ESCUELA aparece solo una vez nombre UNICO
+        //Tabla Puntuacion, guarda id, nombre y fecha de cada partida
         bd.Execute(@"
                 CREATE TABLE IF NOT EXISTS Puntuacion(
                     id      INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -100,7 +100,10 @@ public class BDSQL : MonoBehaviour
         [UnityEngine.Scripting.Preserve] public int puntos { get; set; }
         [UnityEngine.Scripting.Preserve] public string fecha { get; set; }
     }
-
+    private void OnDestroy()
+    {
+        bd?.Close();
+    }
     // Update is called once per frame
     void Update()
     {
